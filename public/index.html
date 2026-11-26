@@ -262,6 +262,41 @@ h1, h2, h3, h4 { margin: 0; }
 .capture-status.ok .dot { background: var(--good); box-shadow: 0 0 10px var(--good); }
 .capture-status.err .dot { background: var(--bad); box-shadow: 0 0 10px var(--bad); }
 .file-btn { position: relative; overflow: hidden; }
+/* ---------- live scan (camera with auto shutter) ---------- */
+.live-scan { position: fixed; inset: 0; z-index: 60; background: #000; display: flex; flex-direction: column; overflow: hidden; }
+.live-stage { position: absolute; inset: 0; }
+.live-stage video, .live-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.live-stage.mirror video, .live-stage.mirror canvas { transform: scaleX(-1); }
+.live-guide { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.live-guide .oval { fill: none; stroke: rgba(95, 164, 255, 0.75); stroke-width: 2; stroke-dasharray: 7 7; transition: stroke 0.2s; }
+.live-guide .ring { fill: none; stroke: var(--good); stroke-width: 4; stroke-linecap: round; opacity: 0; transition: opacity 0.15s; }
+.live-scan.ready .live-guide .oval { stroke: rgba(63, 214, 155, 0.9); stroke-dasharray: none; }
+.live-scan.ready .live-guide .ring { opacity: 1; }
+.live-guide .shade { fill: rgba(3, 5, 9, 0.55); }
+.live-top, .live-bottom { position: relative; z-index: 2; padding: 0 16px; }
+.live-top { padding-top: calc(env(safe-area-inset-top, 0px) + 12px); display: flex; align-items: center; gap: 10px; }
+.live-top .icon-btn { background: rgba(6, 9, 14, 0.7); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.live-dist { font-family: var(--font-display); font-stretch: 125%; font-weight: 800; font-size: 15px; background: rgba(6, 9, 14, 0.72); border: 1px solid var(--line-2); border-radius: 999px; padding: 8px 14px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font-variant-numeric: tabular-nums; }
+.live-dist small { font-family: var(--font-body); font-stretch: 100%; font-weight: 600; font-size: 12.5px; color: var(--text-2); margin-left: 6px; }
+.live-dist.ok { border-color: rgba(63, 214, 155, 0.5); }
+.live-dist.warn { border-color: rgba(255, 181, 71, 0.55); }
+.live-bottom { margin-top: auto; padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); display: flex; flex-direction: column; gap: 12px; }
+.live-checks { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.live-checks .chip { background: rgba(6, 9, 14, 0.72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font-size: 12.5px; min-height: 30px; padding: 0 10px; }
+.live-checks .chip.good { background: rgba(20, 60, 45, 0.78); }
+.live-checks .chip.bad { background: rgba(60, 16, 28, 0.78); }
+.live-msg { text-align: center; font-weight: 700; font-size: 14px; min-height: 21px; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.8); }
+.live-msg.err { color: #ffb3c4; }
+.live-controls { display: flex; align-items: center; justify-content: space-around; }
+.live-shutter { width: 74px; height: 74px; border-radius: 50%; border: 4px solid #fff; background: rgba(255, 255, 255, 0.12); display: grid; place-items: center; color: #fff; cursor: pointer; transition: transform 0.15s; }
+.live-shutter::after { content: ""; width: 56px; height: 56px; border-radius: 50%; background: linear-gradient(180deg, #3d88ff, #2468f0); box-shadow: 0 0 24px -4px var(--blue-glow); }
+.live-shutter:active { transform: scale(0.94); }
+.live-shutter[disabled] { opacity: 0.5; pointer-events: none; }
+.live-side { width: 52px; height: 52px; border-radius: 50%; background: rgba(6, 9, 14, 0.7); border: 1px solid var(--line-2); color: var(--text); display: grid; place-items: center; cursor: pointer; }
+.live-side[hidden] { visibility: hidden; display: grid; }
+.live-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 3; }
+.live-flash.on { animation: liveFlash 0.35s ease-out; }
+@keyframes liveFlash { from { opacity: 0.85; } to { opacity: 0; } }
 .file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
 .tips { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .tip { display: flex; gap: 10px; align-items: flex-start; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; font-size: 13px; color: var(--text-2); line-height: 1.35; }
@@ -5024,7 +5059,7 @@ function preloadModel() {
   const upd = (p, l) => { const b = $('#mdlBar'); if (!b) return; b.style.width = Math.round(p * 100) + '%'; $('#mdlPct').textContent = Math.round(p * 100) + ' %'; $('#mdlTxt').textContent = p >= 1 ? 'Gesichts-KI bereit' : l; };
   loadHuman(upd).then(() => upd(1, 'Bereit')).catch(() => { const t = $('#mdlTxt'); if (t) t.textContent = 'Gesichts-KI konnte nicht geladen werden – prüf deine Verbindung.'; });
 }
-ACT.startCapture = () => { App.pending.front = null; App.pending.side = null; showCapture('front'); };
+ACT.startCapture = () => { App.pending.front = null; App.pending.side = null; App.pending.distCm = null; showCapture('front'); };
 
 /* ---------- capture ---------- */
 function showCapture(kind) {
@@ -5045,6 +5080,7 @@ function showCapture(kind) {
     '<div class="grid2">' +
     '<label class="btn primary file-btn">' + ic('camera', 20) + 'Kamera<input type="file" accept="image/*" capture="' + (front ? 'user' : 'environment') + '" id="fileCam" aria-label="Foto mit der Kamera aufnehmen"></label>' +
     '<label class="btn secondary file-btn">' + ic('image', 20) + 'Galerie<input type="file" accept="image/*" id="fileGal" aria-label="Foto aus der Galerie wählen"></label></div>' +
+    (front && liveScanOK() ? '<button class="btn secondary block" data-act="liveScan">' + ic('target', 20) + 'Live-Scan mit Auto-Auslöser</button>' : '') +
     (front ? '<button class="btn primary block" id="capNext" data-act="capNext" hidden>Weiter zum Profilfoto' + ic('chev', 18) + '</button>'
       : '<button class="btn primary block" id="capGo" data-act="startAnalysis" hidden>' + ic('scan', 20) + 'Analyse starten</button><button class="btn ghost block" data-act="startAnalysis" id="capSkip">Ohne Profilfoto analysieren</button>') +
     '<div style="height:24px"></div></div></div>');
@@ -5074,6 +5110,7 @@ function drawCapture(item, kind) {
   $('#capGuide').style.opacity = item.det || kind === 'side' ? '0.25' : '1';
   if (kind === 'front') {
     const warn = $('#capWarn'); warn.innerHTML = (item.det ? item.det.warnings : []).map(w2 => '<div class="note warn">' + ic('warn', 18) + '<span>' + esc(w2) + '</span></div>').join('');
+    if (item.det && item.distCm != null) warn.innerHTML = '<div class="note">' + ic('ruler', 18) + '<span>Kamera-Abstand live gemessen: <b>' + Math.round(item.distCm) + ' cm</b> – wird für die Linsenkorrektur genutzt.</span></div>' + warn.innerHTML;
     if (item.det) { capStatus('Gesicht erkannt · ' + item.det.mesh.length + ' Punkte', 'ok'); $('#capNext').hidden = false; }
   } else { capStatus('Profilfoto bereit', 'ok'); $('#capGo').hidden = false; $('#capSkip').hidden = true; }
 }
@@ -5082,6 +5119,7 @@ async function handlePhoto(file, kind) {
     capStatus('Foto wird geladen …');
     const canvas = await fileToCanvas(file, 1280);
     if (kind === 'side') { App.pending.side = { canvas }; drawCapture(App.pending.side, 'side'); return; }
+    App.pending.distCm = null;
     drawCapture({ canvas }, 'front'); $('#capNext').hidden = true;
     capStatus('Gesichts-KI startet …');
     await loadHuman((p, l) => capStatus(l + ' ' + Math.round(p * 100) + ' %'));
@@ -5095,6 +5133,224 @@ async function handlePhoto(file, kind) {
   }
 }
 
+/* ---------- live scan: camera with auto shutter, distance from the iris ---------- */
+const IRIS_MM = 11.7;            // average human iris diameter (horizontal visible iris)
+const LIVE_HOLD_MS = 1100;       // all checks green this long -> auto shutter
+const LIVE_EVERY_MS = 100;       // at most one detection per 100 ms
+function liveScanOK() { return !!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }
+/* iris diameter in px (mean of both eyes; ring points 469–472 / 474–477 around centres 468 / 473) */
+function irisDiamPx(mesh) {
+  if (!mesh || mesh.length < 478) return null;
+  const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const eye = (c, from) => { let s = 0; for (let i = from; i < from + 4; i++) s += d(mesh[c], mesh[i]); return 2 * s / 4; };
+  const a = eye(468, 469), b = eye(473, 474);
+  if (!(a > 1.5) || !(b > 1.5)) return null;
+  // one iris can be squashed when the head is slightly turned – trust the larger, unless they disagree wildly
+  return Math.max(a, b) / Math.min(a, b) > 1.35 ? Math.max(a, b) : (a + b) / 2;
+}
+/* camera distance in cm: focal ≈ 0.6 × image diagonal (typical phone front camera), pinhole model */
+function irisDistCm(mesh, w, h) {
+  const ip = irisDiamPx(mesh); if (!ip) return null;
+  const f = 0.6 * Math.hypot(w, h);
+  return f * IRIS_MM / ip / 10;
+}
+/* real-world sizes from the iris: mm per px = 11.7 / iris diameter in px */
+function irisSizesMm(mesh) {
+  const ip = irisDiamPx(mesh); if (!ip) return null;
+  const k = IRIS_MM / ip, d = (a, b) => Math.hypot(mesh[a][0] - mesh[b][0], mesh[a][1] - mesh[b][1]);
+  return { mmPx: k, pd: d(468, 473) * k, faceW: d(234, 454) * k, faceH: d(10, 152) * k };
+}
+function liveDistHint(cm) {
+  if (cm == null) return ['', ''];
+  if (cm < 25) return ['warn', 'zu nah – weiter weg'];
+  if (cm < 32) return ['warn', 'etwas weiter weg'];
+  if (cm > 70) return ['warn', 'etwas näher ran'];
+  return ['ok', 'guter Abstand'];
+}
+/* face brightness (mean luma) and left/right difference, sampled on a small copy of the face box */
+function liveLight(video, box, tmp) {
+  try {
+    const W = 64, H = 64; tmp.width = W; tmp.height = H;
+    const x = tmp.getContext('2d', { willReadFrequently: true });
+    const bx = box[0] + box[2] * 0.12, by = box[1] + box[3] * 0.18, bw = box[2] * 0.76, bh = box[3] * 0.62;
+    x.drawImage(video, bx, by, bw, bh, 0, 0, W, H);
+    const a = x.getImageData(0, 0, W, H).data; let l = 0, r = 0, nl = 0, nr = 0;
+    for (let yy = 0; yy < H; yy += 2) for (let xx = 0; xx < W; xx += 2) {
+      const i = (yy * W + xx) * 4, v = 0.299 * a[i] + 0.587 * a[i + 1] + 0.114 * a[i + 2];
+      if (xx < W / 2) { l += v; nl++; } else { r += v; nr++; }
+    }
+    l /= Math.max(1, nl); r /= Math.max(1, nr);
+    return { mean: (l + r) / 2, diff: Math.abs(l - r) / Math.max(1, Math.max(l, r)) };
+  } catch (e) { return null; }
+}
+const LIVE_CHECKS = [['pose', 'Kopf gerade'], ['size', 'Gesichtsgröße'], ['light', 'Licht'], ['mouth', 'Mund zu'], ['eyes', 'Augen offen']];
+function liveEvaluate(f, vw, vh, light) {
+  const M = f.mesh, d = (a, b) => Math.hypot(M[a][0] - M[b][0], M[a][1] - M[b][1]);
+  const ang = (f.rotation && f.rotation.angle) || { yaw: 0, pitch: 0, roll: 0 };
+  const xs = M.slice(0, 468).map(p => p[0]), ys = M.slice(0, 468).map(p => p[1]);
+  const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
+  const fill = box[2] / vw, faceH = Math.max(1, d(10, 152));
+  const eyeR = d(159, 145) / Math.max(1, d(33, 133)), eyeL = d(386, 374) / Math.max(1, d(362, 263));
+  const res = {
+    pose: Math.abs(ang.yaw || 0) < 0.12 && Math.abs(ang.pitch || 0) < 0.16 && Math.abs(ang.roll || 0) < 0.09,
+    size: fill >= 0.28 && fill <= 0.70,
+    light: !!light && light.mean >= 70 && light.mean <= 220 && light.diff < 0.25,
+    mouth: d(13, 14) / faceH < 0.035,
+    eyes: eyeR > 0.16 && eyeL > 0.16
+  };
+  let tip = '';
+  if (!res.size) tip = fill < 0.28 ? 'Gesicht zu klein – näher an die Kamera.' : 'Gesicht zu groß – etwas weiter weg.';
+  else if (!res.pose) tip = Math.abs(ang.yaw || 0) >= 0.12 ? 'Kopf nicht zur Seite drehen – gerade in die Kamera schauen.' : Math.abs(ang.roll || 0) >= 0.09 ? 'Kopf nicht zur Seite kippen.' : 'Kinn gerade halten – Kamera auf Augenhöhe.';
+  else if (!res.light) tip = !light ? 'Licht wird geprüft …' : light.mean < 70 ? 'Zu dunkel – dreh dich zum Licht.' : light.mean > 220 ? 'Zu hell – direktes Licht vermeiden.' : 'Licht ungleichmäßig – Gesicht frontal zum Licht drehen.';
+  else if (!res.mouth) tip = 'Mund entspannt schließen.';
+  else if (!res.eyes) tip = 'Augen offen lassen.';
+  return { res, box, tip, all: LIVE_CHECKS.every(([k]) => res[k]) };
+}
+ACT.liveScan = () => showLiveScan();
+async function showLiveScan(facing) {
+  if (!liveScanOK()) { toast('Live-Kamera wird hier nicht unterstützt.'); return; }
+  facing = facing || 'user';
+  setScreen('<div class="live-scan" id="liveRoot" role="dialog" aria-label="Live-Scan mit Auto-Auslöser">' +
+    '<div class="live-stage' + (facing === 'user' ? ' mirror' : '') + '" id="liveStage"><video id="liveVideo" playsinline muted autoplay></video><canvas id="liveCanvas" aria-hidden="true"></canvas>' +
+    '<svg class="live-guide" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' +
+    '<path class="shade" fill-rule="evenodd" d="M-600 -600 H900 V1000 H-600 Z M150 61 a92 124 0 1 0 0.01 0 Z"/>' +
+    '<ellipse class="oval" cx="150" cy="185" rx="92" ry="124"/>' +
+    '<ellipse class="ring" id="liveRing" cx="150" cy="185" rx="98" ry="130" transform="rotate(-90 150 185)" pathLength="100" stroke-dasharray="0 100"/></svg>' +
+    '<div class="live-flash" id="liveFlash"></div></div>' +
+    '<div class="live-top"><button class="icon-btn" data-act="liveClose" aria-label="Schließen">' + ic('close', 20) + '</button><div class="grow"></div>' +
+    '<div class="live-dist" id="liveDist" aria-live="polite">– cm<small>Abstand wird gemessen</small></div></div>' +
+    '<div class="live-bottom"><div class="live-msg" id="liveMsg" aria-live="polite">Kamera startet …</div>' +
+    '<div class="live-checks" id="liveChecks">' + LIVE_CHECKS.map(([k, t]) => '<span class="chip bad" data-k="' + k + '">' + t + '</span>').join('') + '</div>' +
+    '<div class="live-controls"><span class="live-side" aria-hidden="true" hidden></span>' +
+    '<button class="live-shutter" id="liveShutter" data-act="liveShoot" aria-label="Foto aufnehmen" disabled></button>' +
+    '<button class="live-side" id="liveFlip" data-act="liveFlip" aria-label="Kamera wechseln" hidden>' + ic('refresh', 22) + '</button></div></div></div>');
+  const L = App.live = { facing, stream: null, alive: true, busy: false, last: 0, greenSince: 0, dists: [], shooting: false, raf: 0, tmp: document.createElement('canvas') };
+  const stop = () => {
+    L.alive = false; if (L.raf) cancelAnimationFrame(L.raf);
+    if (L.stream) { L.stream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} }); L.stream = null; }
+    const v = $('#liveVideo'); if (v) { try { v.pause(); } catch (e) {} v.srcObject = null; }
+    if (App.live === L) App.live = null;
+  };
+  L.stop = stop; onCleanup(stop);
+  const msg = (t, err) => { const m = $('#liveMsg'); if (m) { m.textContent = t; m.classList.toggle('err', !!err); } };
+  // camera
+  try {
+    L.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 960 } } });
+  } catch (e) {
+    stop(); liveFail(e); return;
+  }
+  if (!L.alive) { stop(); return; }
+  const video = $('#liveVideo'); video.srcObject = L.stream;
+  try { await video.play(); } catch (e) {}
+  await new Promise(res => { if (video.videoWidth) res(); else { video.onloadedmetadata = () => res(); setTimeout(res, 3000); } });
+  if (!L.alive) return;
+  if (!video.videoWidth) { stop(); liveFail(new Error('no_frames')); return; }
+  try { const devs = await navigator.mediaDevices.enumerateDevices(); if (devs.filter(d => d.kind === 'videoinput').length > 1) { const fb = $('#liveFlip'); if (fb) fb.hidden = false; } } catch (e) {}
+  // face model
+  msg('Gesichts-KI startet …');
+  let human;
+  try { human = await loadHuman((p, l) => msg(l + ' ' + Math.round(p * 100) + ' %')); }
+  catch (e) { msg('Gesichts-KI konnte nicht geladen werden. Verbindung prüfen.', true); return; }
+  if (!L.alive) return;
+  const sh = $('#liveShutter'); if (sh) sh.disabled = false;
+  msg('Gesicht ins Oval bringen');
+  const cv = $('#liveCanvas'), ring = $('#liveRing'), root = $('#liveRoot');
+  let lastFace = null;
+  const draw = () => {
+    if (!L.alive || !cv) return;
+    const { w, h, dpr } = sizeCanvas(cv), ctx = cv.getContext('2d'); ctx.clearRect(0, 0, w, h);
+    if (!lastFace) return;
+    const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(w / vw, h / vh), ox = (w - vw * s) / 2, oy = (h - vh * s) / 2;
+    const M = lastFace.mesh; ctx.fillStyle = 'rgba(142,216,255,0.75)';
+    for (let i = 0; i < 468; i += 2) { const p = M[i]; ctx.fillRect(ox + p[0] * s - 0.8 * dpr, oy + p[1] * s - 0.8 * dpr, 1.6 * dpr, 1.6 * dpr); }
+    if (M.length >= 478) {
+      ctx.strokeStyle = 'rgba(95,164,255,0.95)'; ctx.lineWidth = 1.4 * dpr;
+      for (const c of [468, 473]) { const r = (irisDiamPx(M) || 0) / 2 * s; ctx.beginPath(); ctx.arc(ox + M[c][0] * s, oy + M[c][1] * s, Math.max(2, r), 0, Math.PI * 2); ctx.stroke(); }
+    }
+  };
+  const setChips = res => $$('#liveChecks .chip').forEach(c => { const ok = !!(res && res[c.dataset.k]); c.classList.toggle('good', ok); c.classList.toggle('bad', !ok); });
+  const tick = async now => {
+    if (!L.alive) return;
+    L.raf = requestAnimationFrame(tick);
+    if (L.busy || L.shooting || now - L.last < LIVE_EVERY_MS || video.readyState < 2) return;
+    L.busy = true; L.last = now;
+    try {
+      const r = await human.detect(video);
+      if (!L.alive || L.shooting) return;
+      const f = r && r.face && r.face[0];
+      if (!f || !f.mesh || f.mesh.length < 468) {
+        lastFace = null; L.greenSince = 0; L.dists = []; setChips(null); root.classList.remove('ready'); ring.setAttribute('stroke-dasharray', '0 100');
+        msg('Kein Gesicht im Bild'); const dd = $('#liveDist'); dd.className = 'live-dist'; dd.innerHTML = '– cm<small>Abstand wird gemessen</small>';
+        draw(); return;
+      }
+      lastFace = f;
+      const vw = video.videoWidth, vh = video.videoHeight;
+      const ev0 = liveEvaluate(f, vw, vh, null), light = liveLight(video, ev0.box, L.tmp), ev = liveEvaluate(f, vw, vh, light);
+      const cm = irisDistCm(f.mesh, vw, vh);
+      if (cm != null && isFinite(cm)) { L.dists.push(cm); if (L.dists.length > 7) L.dists.shift(); }
+      const med = L.dists.length ? L.dists.slice().sort((a, b) => a - b)[Math.floor(L.dists.length / 2)] : null;
+      L.distCm = med;
+      const [dc, dt] = liveDistHint(med), dd = $('#liveDist');
+      dd.className = 'live-dist ' + dc; dd.innerHTML = (med != null ? Math.round(med) + ' cm' : '– cm') + '<small>' + (dt || 'Abstand wird gemessen') + '</small>';
+      setChips(ev.res); draw();
+      if (ev.all) {
+        if (!L.greenSince) L.greenSince = now;
+        const p = clamp((now - L.greenSince) / LIVE_HOLD_MS, 0, 1);
+        root.classList.add('ready'); ring.setAttribute('stroke-dasharray', Math.round(p * 100) + ' 100');
+        msg(p < 1 ? 'Perfekt – stillhalten …' : 'Aufnahme …');
+        if (p >= 1) liveShoot(true);
+      } else {
+        L.greenSince = 0; root.classList.remove('ready'); ring.setAttribute('stroke-dasharray', '0 100'); msg(ev.tip || 'Gesicht ins Oval bringen');
+      }
+    } catch (e) { console.error('live detect', e); }
+    finally { L.busy = false; }
+  };
+  L.raf = requestAnimationFrame(tick);
+}
+function liveFail(e) {
+  const n = e && e.name;
+  const text = n === 'NotAllowedError' || n === 'SecurityError' ? 'Kein Zugriff auf die Kamera. Erlaube den Kamerazugriff in den Browser-Einstellungen – oder nutze Kamera bzw. Galerie.'
+    : n === 'NotFoundError' || n === 'OverconstrainedError' ? 'Keine passende Kamera gefunden. Nutze stattdessen Kamera oder Galerie.'
+    : n === 'NotReadableError' || n === 'AbortError' ? 'Die Kamera wird gerade von einer anderen App benutzt. Schließ sie und versuch es nochmal – oder nutze Kamera bzw. Galerie.'
+    : 'Die Live-Kamera konnte nicht gestartet werden. Nutze Kamera oder Galerie.';
+  showCapture('front');
+  const w = $('#capWarn'); if (w) w.innerHTML = '<div class="note warn">' + ic('warn', 18) + '<span>' + esc(text) + '</span></div>' + w.innerHTML;
+  toast('Live-Kamera nicht verfügbar');
+}
+ACT.liveClose = () => { if (App.live) App.live.stop(); showCapture('front'); };
+ACT.liveFlip = () => { const f = App.live && App.live.facing === 'user' ? 'environment' : 'user'; if (App.live) App.live.stop(); showLiveScan(f); };
+ACT.liveShoot = () => liveShoot(false);
+async function liveShoot(auto) {
+  const L = App.live, video = $('#liveVideo');
+  if (!L || !L.alive || L.shooting || !video || !video.videoWidth) return;
+  L.shooting = true;
+  const sh = $('#liveShutter'); if (sh) sh.disabled = true;
+  const fl = $('#liveFlash'); if (fl) { fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); }
+  const msg = (t, err) => { const m = $('#liveMsg'); if (m) { m.textContent = t; m.classList.toggle('err', !!err); } };
+  try {
+    const vw = video.videoWidth, vh = video.videoHeight, sc = Math.min(1, 1280 / Math.max(vw, vh));
+    const canvas = document.createElement('canvas'); canvas.width = Math.round(vw * sc); canvas.height = Math.round(vh * sc);
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    while (L.busy) await new Promise(r => setTimeout(r, 20));   // the loop's detection must finish before reusing the model
+    msg('Suche 478 Gesichtspunkte …');
+    const det = await detectFace(canvas);
+    if (!App.live || App.live !== L) return;
+    if (!det) { msg('Kein Gesicht erkannt – nochmal versuchen.', true); L.greenSince = 0; L.shooting = false; if (sh) sh.disabled = false; return; }
+    // distance: median of the live readings; fall back to the shot itself (same field of view)
+    let cm = L.distCm != null ? L.distCm : irisDistCm(det.mesh, canvas.width, canvas.height);
+    cm = cm != null && isFinite(cm) ? Math.round(clamp(cm, 15, 200)) : null;
+    App.pending.front = { canvas, det, distCm: cm, live: true };
+    App.pending.distCm = cm;
+    if (cm != null) { App.profile.ds = App.profile.ds || {}; App.profile.ds.distCm = cm; Store.saveProfile(App.profile).catch(() => {}); }
+    L.stop();
+    showCapture('front');
+    toast(auto ? 'Automatisch ausgelöst' + (cm != null ? ' · ' + cm + ' cm' : '') : 'Foto aufgenommen');
+  } catch (e) {
+    console.error('live shoot', e);
+    if (App.live === L) { msg('Aufnahme fehlgeschlagen – nochmal versuchen.', true); L.shooting = false; L.greenSince = 0; if (sh) sh.disabled = false; }
+  }
+}
+
 /* ---------- analysis kick-off (on tap, so Claude's consent prompt belongs to this action) ---------- */
 function compactMesh(mesh) { return mesh.map(p => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10, Math.round((p[2] || 0) * 10) / 10]); }
 ACT.startAnalysis = async () => {
@@ -5102,6 +5358,7 @@ ACT.startAnalysis = async () => {
   const g = App.g; const geo = computeMetrics(front.det.mesh, g);
   const scan = { id: 's' + Date.now().toString(36) + uid8().slice(0, 4), createdAt: Date.now(), gender: g, mesh: compactMesh(front.det.mesh),
     pose: front.det.pose, warnings: front.det.warnings, geo, w: front.canvas.width, h: front.canvas.height, hasSide: !!App.pending.side };
+  if (front.distCm != null && App.pending.distCm != null) { scan.distCm = Math.round(App.pending.distCm); scan.distSrc = 'live'; }
   await AI.init();
   let aiPromise = Promise.resolve({ ai: null, err: 'no_ai' });
   const frontBlob = await canvasToBlob(front.canvas, 0.86);
@@ -7610,9 +7867,12 @@ function dsOverviewHTML(scan) {
   if (caring || minor) h += '<div class="note">' + ic('info', 18) + '<span>' + (minor ? 'Mit ' + App.profile.age + ' wächst dein Gesicht noch – Kiefer, Kinn und Nase verändern sich bis Anfang 20. Die Tiefenanalyse ist eine Momentaufnahme, keine Prognose. ' : '') + (caring ? 'Du denkst oft über dein Aussehen nach. Diese Werte kommen aus Fotos – Licht, Winkel und Linse verschieben sie schnell um einen Punkt. Sie beschreiben Proportionen, nicht deinen Wert als Mensch. Wenn dich das Thema belastet, sprich mit jemandem, dem du vertraust.' : '') + '</span></div>';
   // measurement notes
   const eth = (d.eth || []).map(e => DS_ETH_LABEL[e]).filter(Boolean);
+  const mm = irisSizesMm(scan.mesh);
   h += '<div class="card stack"><div class="card-head" style="margin:0"><h2 class="h3">So wurde gemessen</h2><span class="eyebrow">Transparenz</span></div><ul class="ds-fix">' +
     '<li>Kopf in 3D gerade gerechnet: Neigung ' + de(Math.abs(d.roll), 1) + '°, Drehung ' + de(Math.abs(d.yaw), 1) + '°' + (d.pitch ? ', Kopfneigung nach oben/unten ' + de(Math.abs(d.pitch), 1) + '°' : '') + ' korrigiert.</li>' +
-    '<li>Linsenkorrektur für ca. ' + Math.round(d.distCm || 45) + ' cm Kamera-Abstand (Nase und Gesichtsbreite).</li>' +
+    (scan.distSrc === 'live' ? '<li>Kamera-Abstand live gemessen: <b>' + Math.round(scan.distCm) + ' cm</b> (über den Irisdurchmesser von ' + de(IRIS_MM, 1) + ' mm).</li>' : '') +
+    '<li>Linsenkorrektur für ' + (scan.distSrc === 'live' ? '' : 'ca. ') + Math.round(d.distCm || 45) + ' cm Kamera-Abstand (Nase und Gesichtsbreite).</li>' +
+    (mm ? '<li>Echte Maße über die Iris (' + de(IRIS_MM, 1) + ' mm ≙ ' + de(IRIS_MM / mm.mmPx, 1) + ' px, also ' + de(mm.mmPx, 3) + ' mm pro px): Pupillenabstand <b>' + de(mm.pd, 1) + ' mm</b>, Gesichtsbreite <b>' + de(mm.faceW / 10, 1) + ' cm</b>, Gesichtshöhe <b>' + de(mm.faceH / 10, 1) + ' cm</b> (Stirn bis Kinn). Genauigkeit etwa ±5–10 %, weil die Irisgröße von Mensch zu Mensch leicht schwankt.</li>' : '') +
     '<li>Haaransatz ' + (d.pts.triSrc === 'erkannt' ? 'im Bild erkannt' : 'geschätzt – Stirn verdeckt oder Haaransatz unklar') + '.</li>' +
     '<li>Referenzgruppe: ' + (eth.length ? esc(eth.join(', ')) : 'allgemein (keine Herkunft angegeben)') + '.</li>' +
     (d.img ? '<li>Haut, Augen und Haare aus dem Foto (Lab-Farbraum, weißabgeglichen am Augenweiß). Werte mit „Schätzung“ reagieren stark auf Licht.</li>' : '<li>Kein Foto gespeichert – Haut- und Haar-Merkmale fehlen.</li>') + '</ul>' +
@@ -7806,7 +8066,7 @@ ACT.dsRow = async el => {
 };
 ACT.dsJump = el => { const k = el.dataset.k, d = DS_DEF[k]; if (!d) return; const pk = DS.tab !== 'overview' && d.p.includes(DS.tab) ? DS.tab : d.p[0]; DS.view[pk] = pk === 'merkmale' ? (d.grp === 'haare' ? 'nase' : d.grp) : d.src === 'side' ? 'side' : 'front'; DS.openK = k; DS.tab = pk; showDeep(pk); };
 ACT.dsRecalc = async () => { const scan = App.latest; if (!scan) return; toast('Wird neu berechnet …'); delete DS.sideImg[scan.id]; await dsCompute(scan, true); showDeep(DS.tab, true); toast('Tiefenanalyse aktualisiert'); };
-ACT.dsDistSet = async el => { const scan = App.latest; if (!scan) return; scan.distCm = Number(el.dataset.cm); App.profile.ds = App.profile.ds || {}; App.profile.ds.distCm = scan.distCm; Store.saveProfile(App.profile).catch(() => {}); await dsCompute(scan, true); showDeep('overview', true); toast('Linsenkorrektur angepasst'); };
+ACT.dsDistSet = async el => { const scan = App.latest; if (!scan) return; scan.distCm = Number(el.dataset.cm); scan.distSrc = 'manual'; App.profile.ds = App.profile.ds || {}; App.profile.ds.distCm = scan.distCm; Store.saveProfile(App.profile).catch(() => {}); await dsCompute(scan, true); showDeep('overview', true); toast('Linsenkorrektur angepasst'); };
 ACT.dsQuizEdit = () => { DS.quizReturn = true; dsQuiz(0, false); };
 
 /* ---------- questionnaire (before the first scan, editable later) ---------- */
