@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Ascending"><style>html,body{margin:0;padding:0;min-height:100%}img,svg,video,canvas{max-width:100%}</style></head><body><title>Ascending Germany</title>
+<!doctype html><html lang="de"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Ascending"><style>html,body{margin:0;padding:0;min-height:100%}img,svg,video,canvas{max-width:100%}</style></head><body><title>Ascending Germany</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="theme-color" content="#050608">
 <meta name="description" content="Looksmaxxing-Plattform: 3D-Gesichtsscan, Rating von Sub3 bis True Adam, Potenzial, Plan, Produkte und Übungen.">
@@ -262,6 +262,14 @@ h1, h2, h3, h4 { margin: 0; }
 .capture-status.ok .dot { background: var(--good); box-shadow: 0 0 10px var(--good); }
 .capture-status.err .dot { background: var(--bad); box-shadow: 0 0 10px var(--bad); }
 .file-btn { position: relative; overflow: hidden; }
+.check-list { display: flex; flex-direction: column; }
+.check-row { display: grid; grid-template-columns: 32% minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+.check-row:first-child { border-top: 0; }
+.check-item { font-weight: 700; color: var(--text); min-width: 0; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
+.check-find { color: var(--text-2); }
+.check-eff { font-family: var(--font-mono); font-size: 12.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.check-eff.bad { color: var(--bad); }
+.check-eff.good { color: var(--good); }
 /* ---------- live scan (camera with auto shutter) ---------- */
 .live-scan { position: fixed; inset: 0; z-index: 60; background: #000; display: flex; flex-direction: column; overflow: hidden; }
 .live-stage { position: absolute; inset: 0; }
@@ -1805,10 +1813,12 @@ function localAssessment(geo, gender, extra) {
   for (const k in extraPen) if (sub[k] != null) sub[k] = clamp(sub[k] - extraPen[k], 1, 9.8);
   for (const k in sub) if (sub[k] != null) sub[k] = round1(sub[k]);
   // overall: rater weights over what the mesh can judge (skin/hair unknown → renormalised), plus the drag of the worst feature
-  let ws = 0, wsum = 0, worst = 10;
-  for (const k of SUB_KEYS) { const v = sub[k]; if (v == null) continue; const w = RATER_WEIGHTS[k] || 0.05; ws += v * w; wsum += w; worst = Math.min(worst, v); }
+  // skin and hair can't be seen by the mesh: they count as average (5.0) instead of being left out, so geometry alone can't push into HTN+
+  let ws = 0, wsum = 0, worst = 10, weak = 0;
+  for (const k of SUB_KEYS) { const w = RATER_WEIGHTS[k] || 0.05, v = sub[k] == null ? 5.0 : sub[k]; ws += v * w; wsum += w; if (sub[k] != null) { worst = Math.min(worst, v); if (v < 4.2) weak++; } }
   let overall = ws / Math.max(1e-6, wsum);
-  if (worst < 4) overall -= (4 - worst) * 0.25;                      // one bad feature costs more than its weight – that is how faces are seen
+  if (worst < 4.2) overall -= (4.2 - worst) * 0.3;                    // one bad feature costs more than its weight – that is how faces are seen
+  if (weak > 1) overall -= Math.min(0.4, (weak - 1) * 0.1);           // several weak areas add up
   overall = round1(clamp(overall, 1.5, 9.3));
   // bite / profile findings (Überbiss-Check) cost jawline, proportions and dimorphism
   const pen = extra && extra.bite && extra.bite.result && extra.bite.result.penalty;
@@ -4374,7 +4384,8 @@ function buildAnalysisPrompt(geo, gender, imgInfo) {
   const lines = METRICS.map(def => {
     const v = geo.values[def.k]; if (v == null) return null;
     const [lo, hi] = def.ideal[g];
-    return '- ' + def.label + ' (' + def.en + '): ' + def.fmt(v) + def.unit + '  [Ideal ' + def.fmt(lo) + '–' + def.fmt(hi) + def.unit + ']  → ' + (geo.scores[def.k] != null ? geo.scores[def.k].toFixed(1) : '–') + '/10';
+    const off = v < lo ? lo - v : v > hi ? v - hi : 0, st = off === 0 ? 'im Idealbereich' : off <= def.tol ? 'leicht außerhalb' : off <= 2 * def.tol ? 'deutlich außerhalb' : 'stark außerhalb';
+    return '- ' + def.label + ' (' + def.en + '): ' + def.fmt(v) + def.unit + '  [Ideal ' + def.fmt(lo) + '–' + def.fmt(hi) + def.unit + ']  → ' + st;
   }).filter(Boolean).join('\n');
   const prodList = PRODUCTS.map(p => p.id + ' (' + p.name + ')').join(', ');
   const exList = Object.keys(EXERCISES).map(id => id + ' (' + EXERCISES[id].name + ')').join(', ');
@@ -4388,22 +4399,25 @@ function buildAnalysisPrompt(geo, gender, imgInfo) {
     'Analyse-Ideale: ' + (g === 'f' ? 'weiblich' : 'männlich') + '.',
     ageContext(),
     '',
-    'Lokal gemessene Geometrie aus 478 Gesichtspunkten (Wert, Idealbereich, Nähe zum Ideal 0–10 – das ist KEINE Attraktivitätsnote, nur ein Messwert; deine Augen zählen mehr als die Zahl, aber widersprich ihr nur mit Grund):',
+    'Lokal gemessene Geometrie aus 478 Gesichtspunkten (Wert und Idealbereich). „Im Idealbereich“ heißt nur: diese eine Proportion fällt nicht negativ auf – das ist KEIN Pluspunkt und sagt nichts über Haut, Haare, Fett, Augenpartie oder Gesamteindruck. Die meisten durchschnittlichen Gesichter liegen bei vielen Werten im Idealbereich:',
     lines,
-    'Harmonie-Score (nur Geometrie): ' + geo.harmony.toFixed(1) + '/10. Gesichtsform (Heuristik): ' + geo.faceShape + '.',
+    'Gesichtsform (Heuristik): ' + geo.faceShape + '.',
     biteTxt ? 'Überbiss-Check der Person (am Foto gemessen): ' + biteTxt + ' Beziehe das in jawline, harmony, dimorphism und overall ein – eine Klasse II mit fliehendem Kinn kostet im Profil sichtbar Punkte.' : '',
     '',
     'PSL-SKALA (gilt für overall, potential und alle Teilwerte). Sie bildet die echte Verteilung aller Menschen gleichen Geschlechts ab, nicht die Verteilung in Rating-Threads:',
     '• 5.0 = Median: genau die Hälfte sieht besser aus. 4.0 ≈ unterste 16 % (LTN), 3.0–3.9 = Sub5 (unterste 2–16 %), unter 3.0 nur bei deutlichen Auffälligkeiten.',
     '• 5.0–5.7 = MTN (Durchschnitt), 5.8–6.6 = HTN (Top 21 %), 6.7–7.5 = Chadlite (Top 5 %, fällt überall positiv auf), 7.6–8.5 = Chad (Top 0,5 %, Model-Niveau), 8.6+ = 1 von 10.000.',
-    '• Kalibrierung: Ein normales Handy-Selfie einer normalen Person liegt bei 4.0–5.5. Die allermeisten Menschen, die du je gesehen hast, sind LTN oder MTN. Über 6.0 nur, wenn die Person eindeutig besser aussieht als fast alle in ihrem Umfeld. Über 7.0 nur, wenn sie als Model durchgehen würde.',
+    '• Kalibrierung: Ein normales Handy-Selfie einer normalen Person liegt bei 4.0–5.3. Die allermeisten Menschen, die du je gesehen hast, sind LTN oder MTN. Über 6.0 nur, wenn die Person eindeutig besser aussieht als fast alle in ihrem Umfeld. Über 7.0 nur, wenn sie ohne Diskussion als Model durchgehen würde.',
+    '• Verteilung, die deine Antworten über viele Personen ergeben MÜSSEN: ca. 16 % unter 4.0 (Sub5/Sub3), 34 % zwischen 4.0 und 5.0 (LTN), 34 % zwischen 5.0 und 6.0 (MTN/untere HTN), 14 % zwischen 6.0 und 7.0, nur 2 % über 7.0. Sub3 und Sub5 sind normale, häufige Ergebnisse – vergib sie, wenn sie zutreffen.',
+    '• WICHTIG: Sprachmodelle bewerten Aussehen nachweislich zu hoch (Höflichkeit, Aufrunden, Sympathie). Gleiche das aktiv aus. Starte bei 4.5 und gehe nur mit konkreten, sichtbaren Halos nach oben; jede sichtbare Schwäche zieht nach unten. Guter Wille, nettes Lächeln, gepflegte Erscheinung oder „sympathisch“ sind KEINE Pluspunkte für das Gesicht.',
     '• Zehntel sind echte Information: 4.3 und 4.8 sind verschiedene Gesichter. Nutze die ganze Skala nach unten genauso wie nach oben.',
     '',
     'BEWERTUNGSVERFAHREN – so entsteht die Zahl:',
     '1. Jeden der zehn Bereiche einzeln nach den Ankern benoten (ratings). Ein Bereich bekommt die Note für das, was auf dem Foto IST – nicht für das, was mit Pflege ginge.',
     '2. Failos auflisten: alles, was sichtbar Punkte kostet (z. B. negative Kanthalneigung, fliehendes Kinn, fehlender Kieferwinkel, langes Mittelgesicht, breite Nase, offene Lippen, Akne, hohes Gesichtsfett, Asymmetrie, Scleral Show, hohe Lidexposition, Geheimratsecken, Haarschnitt gegen die Gesichtsform). Halos auflisten: alles, was echt trägt (positive Neigung, Hunter Eyes, kompaktes Mittelgesicht, kräftiger Kiefer, hohe Wangenknochen, klare Haut, voller Haaransatz, niedriges Gesichtsfett).',
     '3. overall = gewichteter Durchschnitt der ratings (Gewichte oben) ± maximal 0.4 für Gesamteindruck, Harmonie und Failos/Halos, die über die Einzelnoten hinausgehen. Ein einzelner schwerer Failo (z. B. stark fliehendes Kinn) drückt den Gesamtwert mehr, als sein Gewicht sagt – so sehen Menschen Gesichter.',
-    '4. Prüfe dein Ergebnis gegen die Kalibrierung: Würde ein strenger Rater im Forum diese Zahl unterschreiben? Wenn du zwischen zwei Werten schwankst, nimm den niedrigeren und senke confidence.',
+    '4. Prüfe dein Ergebnis gegen die Kalibrierung: Würde ein strenger Rater im Forum diese Zahl unterschreiben, oder würde er dich auslachen, weil sie zu hoch ist? Wenn du zwischen zwei Werten schwankst, nimm den niedrigeren und senke confidence. overall darf nicht über dem gewichteten Schnitt deiner ratings liegen, außer echte Halos rechtfertigen es (max. +0.2).',
+    '5a. KOMPLETT-CHECK – prüfe jeden dieser Punkte einzeln am Foto und trage ihn in "checks" ein (finding = was du siehst, effect = Wirkung auf overall von −0.8 bis +0.3, 0 wenn unauffällig): Hautbild (Akne, Unreinheiten, Rötungen, Narben, Poren, Glanz, Textur), Augenringe/Tränenrinne, Hooding und Lidexposition, Kanthalneigung, Scleral Show, Brauen (Lage, Dichte, Form), Haaransatz und Haardichte, Frisur passend zur Gesichtsform, Gesichtsfett und Doppelkinn, Kieferwinkel und Kinn, Wangenknochen/Mittelgesicht, Nase (Breite, Höcker, Spitze), Lippen und Lippenschluss, Zähne (falls sichtbar), Symmetrie, Bart/Rasur und Pflege, Hals und Haltung (falls sichtbar), Fotoqualität (Licht, Winkel, Linsenverzerrung). Nichts auslassen, nichts beschönigen.',
     '5. Selfie-Verzerrung (Weitwinkel nah am Gesicht: Nase und Mittelgesicht wirken größer, Kiefer schmaler), Licht und Winkel: in photo_issues nennen, confidence senken, aber keinen Bonus geben.',
     '',
     'BEREICHE UND ANKER:',
@@ -4411,7 +4425,7 @@ function buildAnalysisPrompt(geo, gender, imgInfo) {
     '',
     'TEXTREGELN (alles auf Deutsch, du-Form, präzise, wie ein strenger Gutachter – keine Floskeln, keine Beleidigungen):',
     '• rater_verdict: 2–4 Sätze wie der Kernsatz eines Rating-Posts – OHNE die Zahl und ohne das Tier am Anfang (die App setzt den endgültigen Wert davor): was das Rating bestimmt, was trägt, was zieht, was der größte Hebel ist. Beispiel-Stil: „Augenpartie trägt (positive Neigung, dichte Brauen), aber das untere Drittel zieht alles runter: Kinn liegt hinter der Lippenlinie, kein Kieferwinkel. Größter Hebel: …“ – Inhalt natürlich aus DIESEM Gesicht, nicht aus dem Beispiel.',
-    '• ratings[k].note: 1 Satz pro Bereich, konkret, nennt das Merkmal, das die Note erklärt (z. B. „Kanthalneigung etwa neutral, leichtes Hooding, Brauen tief – solide 5.4.“).',
+    '• ratings[k].note: 1 Satz pro Bereich, konkret, nennt das Merkmal, das die Note erklärt (z. B. „Kanthalneigung etwa neutral, leichtes Hooding, Brauen tief – 5.1.“). Für die Bereichsnoten gilt dieselbe Verteilung wie für overall: die meisten Menschen liegen pro Bereich bei 4.0–5.5, eine 7 gibt es nur für ein klar herausragendes Merkmal.',
     '• summary: Erster Satz = klares Urteil passend zum Wert („Du bist unterdurchschnittlich attraktiv.“ / „Du bist durchschnittlich – nicht unattraktiv, aber auch nicht gutaussehend.“ / „Du bist klar überdurchschnittlich attraktiv.“), dann 1–2 Sätze, was am meisten Punkte kostet.',
     '• strengths: nur echte Stärken (Teilwert ≥ 6.0). Gibt es keine, nimm die relativ besten Bereiche und schreib ehrlich, dass sie nur Durchschnitt sind.',
     '• weakest.why: direkt sagen, was unattraktiv wirkt und wie stark es ins Gewicht fällt.',
@@ -4430,9 +4444,10 @@ function buildAnalysisPrompt(geo, gender, imgInfo) {
     '{"overall":4.7,"potential":5.5,"confidence":"hoch|mittel|niedrig","photo_issues":["…"],"face_shape":"Oval","apparent_age":"16–18",' +
     '"ratings":{"eyes":{"score":5.4,"note":"…"},"jawline":{"score":3.9,"note":"…"},"cheekbones":{"score":4.8,"note":"…"},"nose":{"score":5.0,"note":"…"},"lips":{"score":4.6,"note":"…"},"skin":{"score":5.8,"note":"…"},"hair":{"score":4.2,"note":"…"},"symmetry":{"score":5.5,"note":"…"},"harmony":{"score":4.5,"note":"…"},"dimorphism":{"score":4.3,"note":"…"}},' +
     '"failos":[{"label":"Fliehendes Kinn","cost":0.5,"area":"jawline"}],"halos":[{"label":"Dichte, tiefe Brauen","gain":0.2,"area":"eyes"}],' +
+    '"checks":[{"item":"Hautbild","finding":"vereinzelte Unreinheiten an Stirn und Kinn","effect":-0.2}],' +
     '"rater_verdict":"2–4 Sätze","growth_note":"nur bei Minderjährigen, sonst leer",' +
     '"summary":"2–3 Sätze Gesamteindruck","strengths":[{"area":"eyes","title":"…","text":"1 Satz"}],"weakest":{"area":"jawline","title":"kurzer Titel","why":"1–2 Sätze, warum das Punkte kostet","fix":["Schritt 1","Schritt 2","Schritt 3"],"timeline":"8–12 Wochen","gain":0.5},"plan":[{"area":"skin","title":"…","text":"1–2 Sätze, konkret","gain":0.3,"timeline":"4–8 Wochen","difficulty":"leicht|mittel|schwer"}],"potential_breakdown":[{"label":"Klare Haut","gain":0.4}],"products":["p_spf"],"exercises":["ex_mewing"],"hair_styles":["…"],"potential_look":"1–2 Sätze, wie die Person mit ausgeschöpftem Potenzial aussieht","potential_hard":5.9,"potential_surgery":6.5,"hard_picks":["h_derma"],"surgery_picks":["s_chin"]}',
-    'Die Zahlen im Beispiel sind nur Platzhalter – übernimm sie nicht, bewerte unabhängig davon. ratings: alle zehn Bereiche (skin und hair null ohne Foto). failos: 2–6 Einträge, halos: 0–4 Einträge, cost/gain in Zehnteln (0.1–0.8). strengths: 2 Einträge. plan: 5–7 Einträge, nach Wirkung sortiert. Die gains in potential_breakdown sollen zusammen ungefähr potential − overall ergeben.'
+    'Die Zahlen im Beispiel sind nur Platzhalter – übernimm sie nicht, bewerte unabhängig davon. ratings: alle zehn Bereiche (skin und hair null ohne Foto). checks: alle Punkte aus dem Komplett-Check (14–18 Einträge; ohne Foto nur die aus der Geometrie ableitbaren). failos: 2–6 Einträge, halos: 0–4 Einträge, cost/gain in Zehnteln (0.1–0.8). strengths: 2 Einträge. plan: 5–7 Einträge, nach Wirkung sortiert. Die gains in potential_breakdown sollen zusammen ungefähr potential − overall ergeben.'
   ].filter(x => x !== null).join('\n');
 }
 
@@ -4472,6 +4487,7 @@ function sanitizeAI(raw) {
   }
   const fh = (arr, key) => (Array.isArray(arr) ? arr : []).map(x => ({ label: str(x && x.label, 60), v: num(x && x[key], 0, 1.5, 0.2), area: okArea(x && x.area) || null })).filter(x => x.label).slice(0, 6);
   out.failos = fh(raw.failos, 'cost'); out.halos = fh(raw.halos, 'gain');
+  out.checks = (Array.isArray(raw.checks) ? raw.checks : []).map(c => ({ item: str(c && c.item, 50), finding: str(c && c.finding, 160), effect: num(c && c.effect, -1, 0.5, 0) })).filter(c => c.item).slice(0, 20);
   if (App.profile && Number(App.profile.age) && Number(App.profile.age) < 18) out.surgery_picks = [];
   const w = raw.weakest;
   if (w && typeof w === 'object') out.weakest = { area: okArea(w.area) || 'harmony', title: str(w.title, 90), why: str(w.why, 400), fix: (Array.isArray(w.fix) ? w.fix : []).map(x => str(x, 200)).filter(Boolean).slice(0, 5), timeline: str(w.timeline, 40), gain: num(w.gain, 0, 3, 0.3) };
@@ -4505,18 +4521,31 @@ function ensurePaths(scan) { if (scan && scan.result && !scan.result.paths) scan
 function curPath() { const p = App.profile && App.profile.path; return PATHS[p] ? p : 'soft'; }
 function potOf(r, path) { path = path || curPath(); return r.paths && r.paths[path] ? r.paths[path].potential : r.potential; }
 
-/* ---------- merge geometry + AI into one scan result ---------- */
+/* ---------- merge geometry + AI into one scan result ----------
+   Calibration v2 ("ehrlich"): language models rate faces too high, mostly at the top end. Their overall is capped at the weighted mean of
+   their own area scores (+0.2 for real halos), then shifted down; where AI and geometry disagree, the stricter one gets the bigger say. */
+const RATING_CAL = 2;
+function aiDeflate(v, k) { k = k || 1; return v == null ? null : clamp(v - 0.3 * k - Math.max(0, v - 5.5) * 0.25 * k, 1, 10); }
+function strictBlend(a, l, wa) {
+  if (a == null) return l; if (l == null) return a;
+  let v = wa * a + (1 - wa) * l;
+  if (a > l + 0.4) v -= 0.3 * (a - l - 0.4);            // AI above the measurements: trust the measurements more
+  return v;
+}
 function buildResult(geo, gender, ai, extra) {
   extra = extra || {}; if (!extra.bite && App.profile && App.profile.bite) extra.bite = App.profile.bite;
   const loc = localAssessment(geo, gender, extra);
   let overall = loc.overall, potential = loc.potential, sub = Object.assign({}, loc.sub);
   if (ai) {
     // the AI only knows the bite findings if they existed at scan time; otherwise apply the penalty to its share too
-    const pen = loc.bitePenalty, aiKnows = !!(ai.knowsBite), aiOverall = pen && !aiKnows ? ai.overall - (pen.overall || 0) : ai.overall;
-    overall = round1(clamp(0.6 * aiOverall + 0.4 * loc.overall, 1, 9.9));
+    const pen = loc.bitePenalty, aiKnows = !!(ai.knowsBite);
+    let aiOverall = pen && !aiKnows ? ai.overall - (pen.overall || 0) : ai.overall;
+    let ws = 0, wsum = 0; for (const k of SUB_KEYS) { const a = ai.subscores[k]; if (a == null) continue; ws += a * RATER_WEIGHTS[k]; wsum += RATER_WEIGHTS[k]; }
+    if (wsum > 0.5) aiOverall = Math.min(aiOverall, ws / wsum + 0.2);          // no overall above its own area scores
+    overall = round1(clamp(strictBlend(aiDeflate(aiOverall), loc.overall, 0.6), 1, 9.9));
     const gap = ai.potential != null ? ai.potential - ai.overall : loc.potential - loc.overall;
-    potential = round1(clamp(overall + clamp(gap, 0.2, 2.5), overall, 9.7));
-    for (const k of SUB_KEYS) { let a = ai.subscores[k]; const l = loc.sub[k]; if (a != null && pen && !aiKnows && pen[k]) a = clamp(a - pen[k], 1, 10); sub[k] = a == null ? l : l == null ? round1(a) : round1(0.7 * a + 0.3 * l); }
+    potential = round1(clamp(overall + clamp(gap, 0.2, 2.0), overall, 9.7));
+    for (const k of SUB_KEYS) { let a = ai.subscores[k]; const l = loc.sub[k]; if (a != null && pen && !aiKnows && pen[k]) a = clamp(a - pen[k], 1, 10); a = aiDeflate(a, 0.7); sub[k] = a == null ? l : round1(clamp(strictBlend(a, l, 0.7), 1, 9.8)); }
   }
   const spread = ai ? Math.abs(ai.overall - loc.overall) : 0;                 // AI and geometry disagree → wider Messspanne
   // per-area notes: the rater's sentence first, the measurements as fallback
@@ -4565,6 +4594,7 @@ function buildResult(geo, gender, ai, extra) {
     raterVerdict = head + 'Nur Geometrie, ohne Foto-Bewertung. Schwächster Bereich: ' + areaLabel(lo, gender) + ' (' + de(sub[lo]) + ')' + (notes[lo] ? ' – ' + notes[lo].replace(/\.$/, '') : '') + '. Stärkster Bereich: ' + areaLabel(hi, gender) + ' (' + de(sub[hi]) + ').' + (failos.length ? ' Failos: ' + failos.slice(0, 3).map(f => f.label.toLowerCase()).join(', ') + '.' : '') + (halos.length ? ' Halos: ' + halos.slice(0, 3).map(f => f.label.toLowerCase()).join(', ') + '.' : '');
   }
   return {
+    cal: RATING_CAL, checks: ai && ai.checks && ai.checks.length ? ai.checks : null,
     overall, potential, harmony: geo.harmony, sub, notes, failos, halos, spread, raterVerdict, growthNote, apparentAge: ai ? ai.apparent_age : '',
     tier: tierFor(overall).key, potentialTier: tierFor(potential).key,
     weakest, plan, breakdown, strengths,
@@ -4975,7 +5005,13 @@ function showLogin2FA(useRecovery) {
 ACT.l2Toggle = el => showLogin2FA(el.dataset.r === '1');
 
 async function enterApp() {
-  App.scans = (await Store.listScans()).map(ensurePaths); App.latest = App.scans[0] || null;
+  App.scans = (await Store.listScans()).map(s => {
+    if (s && s.geo && s.result && s.result.cal !== RATING_CAL) {
+      try { s.result = buildResult(s.geo, s.gender, s.ai); Store.saveScan(s).catch(() => {}); } catch (e) { console.error('re-rate', e); }
+    }
+    return ensurePaths(s);
+  });
+  App.latest = App.scans[0] || null;
   App.chat = LS.get('ag:chat') || [];
   ensureStats(App.profile); checkBadges(true);
   if (!App.profile.onboarded || !App.latest) showOnboard(true); else showMain('analyse');
@@ -5583,8 +5619,10 @@ function ratingCardHTML(r, g) {
     ((r.failos && r.failos.length) || (r.halos && r.halos.length) ? '<div class="divider"></div>' : '') +
     (r.failos && r.failos.length ? '<div class="stack sm"><span class="eyebrow" style="color:var(--bad)">Failos · kostet Punkte</span><div class="chips wrap">' + chips(r.failos, '−', 'bad') + '</div></div>' : '') +
     (r.halos && r.halos.length ? '<div class="stack sm" style="margin-top:12px"><span class="eyebrow" style="color:var(--good)">Halos · trägt</span><div class="chips wrap">' + chips(r.halos, '+', 'good') + '</div></div>' : '') +
-    (r.sub.skin == null ? '<p class="tiny dim" style="margin-top:12px">Haut und Haare werden nur mit KI-Fotoanalyse bewertet.</p>' : '') +
-    '<p class="tiny dim" style="margin-top:12px">Gesamtwert = gewichteter Durchschnitt der Bereiche, dazu der Abzug für den schwächsten Bereich – ein einzelner schwerer Failo wiegt mehr als sein Gewicht, so sehen Menschen Gesichter.</p></div>';
+    (r.checks && r.checks.length ? '<div class="divider"></div><div class="stack sm"><span class="eyebrow">Komplett-Check · ' + r.checks.length + ' Punkte geprüft</span><div class="check-list">' +
+      r.checks.map(c => { const e = c.effect || 0, cls = e <= -0.05 ? 'bad' : e >= 0.05 ? 'good' : ''; return '<div class="check-row"><span class="check-item">' + esc(c.item) + '</span><span class="check-find">' + esc(c.finding || '–') + '</span><b class="check-eff ' + cls + '">' + (Math.abs(e) < 0.05 ? '±0' : (e > 0 ? '+' : '−') + de(Math.abs(e))) + '</b></div>'; }).join('') + '</div></div>' : '') +
+    (r.sub.skin == null ? '<p class="tiny dim" style="margin-top:12px">Haut und Haare werden nur mit KI-Fotoanalyse bewertet – ohne sie zählen sie als Durchschnitt.</p>' : '') +
+    '<p class="tiny dim" style="margin-top:12px">Ehrlich kalibriert: 5,0 ist der echte Durchschnitt, die meisten Menschen sind LTN oder MTN. Gesamtwert = gewichteter Durchschnitt der Bereiche, dazu Abzüge für schwache Bereiche. Die KI rundet erfahrungsgemäß auf – das wird herausgerechnet, und wenn KI und Messung sich widersprechen, zählt die strengere Seite mehr.</p></div>';
 }
 function raterCardHTML(r) {
   if (!r.raterVerdict) return '';
